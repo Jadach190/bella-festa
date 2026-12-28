@@ -275,9 +275,9 @@ input[type="date"].campo { min-width: 6.4em; }
   .acoes .botao { padding: 0 20px; }
   .interruptor { gap: 9px; }
   .sala .palco { width: calc(100% + 44px); margin-inline: -22px; margin-top: 38px; }
-  .temas { margin-inline: calc(var(--margem) * -1); padding: 12px 12px 0; overflow-x: auto; scrollbar-width: none; }
-  .temas::-webkit-scrollbar { display: none; }
-  .tema { flex: 0 0 78px; }
+  /* os sete temas sempre à vista: quatro em cima, três embaixo */
+  .temas { flex-wrap: wrap; justify-content: center; gap: 8px 0; margin-inline: 0; padding-top: 12px; }
+  .tema { flex: 0 0 25%; }
   .ficha { font-size: 16px; padding: 0 15px 0 12px; }
   .mensagem { border-radius: 24px 24px 5px 24px; padding: 22px 20px 26px; line-height: 2; }
   .campo { height: 1.72em; line-height: 1.72; }
