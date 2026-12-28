@@ -98,7 +98,8 @@ h2 { font-size: clamp(34px, 4.2vw, 60px); }
 .sala.noite { --tinta: #FFF1DC; --claro: #2B1A12; }
 .quadro { position: absolute; inset: 0; z-index: 0; background: var(--parede) center / 100% 100% no-repeat; }
 .quadro canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; cursor: grab; }
-.com3d .sala .quadro canvas { animation: surge .8s ease-out both; }
+.quadro .parada { pointer-events: none; }
+.estreia .quadro canvas { animation: surge .8s ease-out both; }
 @keyframes surge { from { opacity: 0; } }
 /* o texto fica por cima do cenário, mas só os controles capturam o toque */
 .topo, .meio, .bancada { pointer-events: none; }
@@ -260,10 +261,13 @@ input[type="date"].campo { min-width: 6.4em; }
   .palco { width: 100%; min-width: 0; justify-self: center; max-width: 820px; }
   .sala .palco { margin-top: clamp(38px, 11vw, 96px); }
   .artigos { justify-content: flex-start; padding-top: 0; }
-  .festas { grid-template-columns: minmax(0, 1fr); }
-  .vitrine { height: auto; padding: 40px 0 16px; z-index: 1; }
+  /* título, cenário e lista rolam juntos: nada fica preso na tela */
+  .festas { display: flex; flex-direction: column; background: #fff; }
+  .lista { display: contents; }
+  .lista h2 { padding: 56px var(--margem) 24px; }
+  .vitrine { order: 1; position: relative; height: auto; padding: 40px 0 16px; }
   .vitrine .palco { width: min(100%, 62svh); }
-  .lista { min-height: 0; padding-inline: var(--margem); }
+  .lista ol { order: 2; margin: 0; padding: 14px var(--margem) 56px; }
 }
 @media (max-width: 620px) {
   body { font-size: 17px; }
@@ -558,16 +562,24 @@ function abrir(i) {
 }
 $('#lista').addEventListener('click', e => {
   const f = e.target.closest('[data-f]'), c = e.target.closest('[data-copiar]');
-  if (f) abrir(+f.dataset.f);
+  if (f) { const li = f.closest('.festa'), antes = document.querySelector('.festa.aberta'); const fecha = antes && antes !== li && antes.compareDocumentPosition(li) & 4 ? antes.querySelector('.mais').offsetHeight : 0; abrir(+f.dataset.f); trazerCena(li, fecha); }
   if (c) { const x = FESTAS[c.dataset.copiar]; $('#inicio').scrollIntoView({ behavior: calmoUI ? 'auto' : 'smooth' }); setTimeout(() => mudar({ tema: x.tema, itens: new Set(x.itens), idade: x.itens.includes('neon') ? x.idade : estado.idade, tipo: x.tipo || 'aniversario' }), calmoUI ? 0 : 700); }
 });
+
+/* só no layout empilhado: rola o mínimo para ver o cenário e a festa escolhida */
+function trazerCena(li, fecha) {
+  if (!matchMedia('(max-width: 1080px)').matches) return;
+  const v = $('#vitrine').getBoundingClientRect(); if (v.top > -v.height * .25) return;
+  const fim = li.getBoundingClientRect().top - fecha + li.firstElementChild.offsetHeight + li.querySelector('.mais > div').scrollHeight + 60, dy = Math.max(v.top, fim - innerHeight);
+  if (dy < 0) scrollBy({ top: dy, behavior: calmoUI ? 'auto' : 'smooth' });
+}
 
 /* o cenário acompanha a seção que está mais visível */
 function escolherPalco() {
   if (!mundo) return;
-  const area = h => { const r = h.el.getBoundingClientRect(); return Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0)); };
-  const s = area(mundo.hosts.sala), v = area(mundo.hosts.vitrine), a = mundo.ativo?.nome;
-  if (s > v * 1.15 && a !== 'sala') mundo.mostrar('sala'); else if (v > s * 1.15 && a !== 'vitrine') mundo.mostrar('vitrine'); else mundo.acordar();
+  const longe = h => { const r = h.palco.getBoundingClientRect(); return Math.abs(r.top + r.height / 2 - innerHeight / 2); };
+  const s = longe(mundo.hosts.sala), v = longe(mundo.hosts.vitrine), a = mundo.ativo?.nome;
+  if (s < v - 60 && a !== 'sala') mundo.mostrar('sala'); else if (v < s - 60 && a !== 'vitrine') mundo.mostrar('vitrine'); else mundo.acordar();
 }
 let rolagem = scrollY, marcado = false;
 addEventListener('scroll', () => { if (marcado) return; marcado = true; requestAnimationFrame(() => { marcado = false; mundo?.vento(Math.max(-60, Math.min(60, scrollY - rolagem))); rolagem = scrollY; escolherPalco(); }); }, { passive: true });
@@ -578,7 +590,7 @@ window.ligarCenario = m => {
   m.config('sala', estado); m.config('vitrine', FESTAS[festaAtual]);
   const v = $('#vitrine').getBoundingClientRect(), naSala = $('#inicio').getBoundingClientRect().bottom > innerHeight * .4;
   m.mostrar(naSala ? 'sala' : 'vitrine', naSala ? { extra: 150 } : { ja: true });
-  document.body.classList.add('com3d');
+  document.body.classList.add('com3d', 'estreia'); setTimeout(() => document.body.classList.remove('estreia'), 1000);
   new ResizeObserver(() => m.medir()).observe($('#quadro1')); new ResizeObserver(() => m.medir()).observe($('#quadro2')); new ResizeObserver(() => m.medir()).observe($('#palco'));
   document.addEventListener('visibilitychange', () => m.acordar());
 };
@@ -1033,7 +1045,7 @@ const Mundo = {
   config(nome, cfg, op) { const h = this.hosts[nome]; h.cfg = { ...cfg, itens: [...cfg.itens] }; if (this.ativo === h) this.aplicar(h.cfg, op); else h.sujo = true; },
   mostrar(nome, op = { ja: true }) {
     const h = this.hosts[nome]; if (this.ativo === h) return; const a = this.ativo, cv = this.rend.domElement;
-    if (a) { this.rend.render(this.cena, this.cam); a.el.style.backgroundImage = `url(${cv.toDataURL('image/jpeg', .86)})`; }
+    if (a) { this.rend.render(this.cena, this.cam); const f = a.foto ||= Object.assign(document.createElement('canvas'), { className: 'parada' }); f.width = cv.width; f.height = cv.height; f.getContext('2d').drawImage(cv, 0, 0); a.el.prepend(f); }
     this.ativo = h; h.el.append(cv); this.aplicar(h.cfg, op); this.noite = h.noite ? 1 : 0; this.yaw = this.pit = 0; this.medir(); if (op.ja) this.quadro(performance.now(), true);
   },
   medir() {
